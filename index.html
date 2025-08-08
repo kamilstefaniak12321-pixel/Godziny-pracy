@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Godziny pracy</title>
+  <meta name="theme-color" content="#0ea5e9" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <style>
+    :root{--bg:#0b1220;--fg:#e5e7eb;--muted:#9ca3af;--acc:#0ea5e9;--card:#111827;--border:#1f2937}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,Segoe UI,Roboto,Helvetica,Arial}
+    header{position:sticky;top:0;background:linear-gradient(180deg,rgba(11,18,32,.95),rgba(11,18,32,.7));backdrop-filter:blur(10px);z-index:10;border-bottom:1px solid var(--border)}
+    h1{margin:0;padding:14px 16px;font-size:18px;display:flex;align-items:center;gap:10px}
+    .tabs{display:flex;border-bottom:1px solid var(--border)}
+    .tab{flex:1;text-align:center;padding:12px;cursor:pointer;color:var(--muted)}
+    .tab.active{color:var(--fg);border-bottom:2px solid var(--acc)}
+    main{padding:16px;max-width:900px;margin:0 auto}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:16px}
+    label{display:block;margin:10px 0 6px;color:var(--muted)}
+    input,select,button,textarea{width:100%;padding:12px;background:#0f172a;color:var(--fg);border:1px solid var(--border);border-radius:12px}
+    button{cursor:pointer;background:var(--acc);border-color:transparent;color:white;font-weight:600}
+    button.secondary{background:#0f172a;border-color:var(--border)}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .pill{display:inline-flex;gap:8px;align-items:center;background:#0f172a;border:1px solid var(--border);padding:8px 10px;border-radius:999px;font-size:13px;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+    .day{aspect-ratio:1/1.1;background:#0f172a;border:1px dashed var(--border);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:6px}
+    .day header{all:unset;display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+    .day .h{margin-top:auto;font-weight:700}
+    .day.today{outline:2px solid var(--acc)}
+    .day button{margin-top:6px;padding:8px;font-size:13px}
+    .monthbar{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:10px}
+    .monthbar button{width:auto}
+    .totals{display:flex;gap:8px;flex-wrap:wrap}
+    .footer{opacity:.7;font-size:12px;text-align:center;margin-top:20px}
+    @media (max-width:600px){.row{grid-template-columns:1fr}}
+  </style>
+  <script defer src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/dayjs@1/plugin/isoWeek.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>⏱️ Godziny pracy</h1>
+  <nav class="tabs">
+    <div class="tab active" data-tab="calc">Rejestracja</div>
+    <div class="tab" data-tab="calendar">Kalendarz & Raport</div>
+  </nav>
+</header>
+<main>
+  <section class="tabview" id="tab-calc">
+    <div class="card">
+      <div class="row">
+        <div>
+          <label>Godzina rozpoczęcia</label>
+          <input type="time" id="start" value="08:00" />
+        </div>
+        <div>
+          <label>Godzina zakończenia</label>
+          <input type="time" id="end" value="16:00" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div>
+          <label>Przerwa (minuty)</label>
+          <input type="number" id="break" value="30" min="0" step="5" />
+        </div>
+        <div>
+          <label>Zaokrąglanie wyniku</label>
+          <select id="round">
+            <option value="1">Bez zaokrąglania</option>
+            <option value="0.25">Do 15 min</option>
+            <option value="0.5">Do 30 min</option>
+            <option value="1h">Do pełnej godziny</option>
+          </select>
+        </div>
+      </div>
+      <label style="margin-top:10px">Notatka (opcjonalnie)</label>
+      <input id="note" placeholder="np. Projekt X / Zmiana A" />
+      <div class="row" style="margin-top:12px">
+        <button id="calcBtn">Oblicz</button>
+        <button id="saveBtn" class="secondary" disabled>Zapisz do kalendarza (dziś)</button>
+      </div>
+    </div>
+    <div class="card" id="resultCard" style="display:none">
+      <div class="totals">
+        <span class="pill">Wynik: <strong id="hoursOut">0</strong> h</span>
+        <span class="pill">Start: <strong id="startOut">—</strong></span>
+        <span class="pill">Koniec: <strong id="endOut">—</strong></span>
+        <span class="pill">Przerwa: <strong id="breakOut">0</strong> min</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="tabview" id="tab-calendar" style="display:none">
+    <div class="card">
+      <div class="monthbar">
+        <button id="prevMonth" class="secondary">◀︎</button>
+        <div style="font-weight:700" id="monthLabel">Sierpień 2025</div>
+        <button id="nextMonth" class="secondary">▶︎</button>
+      </div>
+      <div class="grid" id="calendarGrid"></div>
+      <div class="totals" style="margin-top:12px">
+        <span class="pill">Suma miesiąca: <strong id="sumMonth">0</strong> h</span>
+        <span class="pill">Średnia dziennie: <strong id="avgDay">0</strong> h</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 6px">Raport tekstowy</h3>
+      <textarea id="reportText" rows="6" placeholder="Kliknij &quot;Generuj raport&quot;"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button id="genReport">Generuj raport</button>
+        <button id="copyReport" class="secondary">Kopiuj tekst</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 6px">Eksport PDF</h3>
+      <div class="row">
+        <input id="pdfTitle" placeholder="Tytuł PDF (np. Raport godzin – 08/2025)" />
+        <select id="pdfSize">
+          <option value="a4">A4 (portret)</option>
+          <option value="letter">US Letter</option>
+        </select>
+      </div>
+      <button id="exportPDF" style="margin-top:10px">Pobierz PDF</button>
+    </div>
+  </section>
+
+  <div class="footer">Dane zapisywane lokalnie (localStorage). Aplikacja działa offline po pierwszym uruchomieniu.</div>
+</main>
+
+<script>
+const $ = sel => document.querySelector(sel);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+function parseTimeToMinutes(hhmm){ const [h,m] = hhmm.split(":").map(Number); return h*60 + m; }
+function minutesToHoursFloat(min){ return +(min/60).toFixed(2); }
+function roundHours(value, step){ if(step === '1h') return Math.round(value); const s = Number(step); if(!s || s===1) return +value.toFixed(2); return Math.round(value/s)*s; }
+$$('.tab').forEach(t=>t.addEventListener('click',()=>{ $$('.tab').forEach(x=>x.classList.remove('active')); t.classList.add('active'); const id = t.dataset.tab; $$('#tab-calc, #tab-calendar').forEach(v=>v.style.display='none'); $('#tab-'+id).style.display='block'; }));
+let lastCalc = null;
+$('#calcBtn').addEventListener('click',()=>{
+  const start = $('#start').value; const end = $('#end').value; const brk = Math.max(0, Number($('#break').value||0));
+  if(!start || !end){ alert('Podaj obie godziny.'); return; }
+  let s = parseTimeToMinutes(start); let e = parseTimeToMinutes(end); if(e < s) e += 24*60;
+  let workedMin = Math.max(0, (e - s) - brk); let workedH = workedMin/60; workedH = roundHours(workedH, $('#round').value);
+  lastCalc = {start, end, break: brk, hours: workedH, note: $('#note').value.trim()};
+  $('#hoursOut').textContent = workedH; $('#startOut').textContent = start; $('#endOut').textContent = end; $('#breakOut').textContent = brk;
+  $('#resultCard').style.display = 'block'; $('#saveBtn').disabled = false;
+});
+function storage(){ const key='work-hours-v1'; return { load(){ try{ return JSON.parse(localStorage.getItem(key)||'{}'); }catch{ return {}; } }, save(data){ localStorage.setItem(key, JSON.stringify(data)); } } }
+$('#saveBtn').addEventListener('click',()=>{
+  if(!lastCalc){ alert('Najpierw oblicz godziny.'); return; }
+  const db = storage(); const data = db.load(); const today = dayjs().format('YYYY-MM-DD'); data[today] = data[today]||[]; data[today].push(lastCalc); db.save(data);
+  alert('Zapisano do kalendarza na dziś ('+today+').'); renderCalendar(currentMonth);
+});
+let currentMonth = dayjs().startOf('month');
+$('#prevMonth').onclick=()=>{ currentMonth = currentMonth.subtract(1,'month'); renderCalendar(currentMonth); }
+$('#nextMonth').onclick=()=>{ currentMonth = currentMonth.add(1,'month'); renderCalendar(currentMonth); }
+function renderCalendar(month){
+  $('#monthLabel').textContent = month.format('MMMM YYYY');
+  const start = month.startOf('week'); const end = month.endOf('month').endOf('week'); const days = []; let d = start;
+  while(d.isBefore(end) || d.isSame(end)){ days.push(d); d = d.add(1,'day'); }
+  const grid = $('#calendarGrid'); grid.innerHTML=''; const db = storage().load(); let sum = 0; let cnt=0;
+  days.forEach(date=>{
+    const dayISO = date.format('YYYY-MM-DD'); const isCurrMonth = date.month()===month.month(); const entries = db[dayISO]||[];
+    const h = entries.reduce((a,e)=>a+Number(e.hours||0),0); if(isCurrMonth && entries.length){ sum += h; cnt++; }
+    const el = document.createElement('div'); el.className = 'day'+(date.isSame(dayjs(),'day')?' today':''); el.style.opacity = isCurrMonth?1:.4;
+    el.innerHTML = `<header><span>${date.format('D')}</span><span>${['Nd','Pn','Wt','Śr','Cz','Pt','So'][date.day()]}</span></header>
+      <div class="h">${h? h.toFixed(2)+' h':''}</div><button>Dodaj / Edytuj</button>`;
+    el.querySelector('button').onclick=()=>editDay(dayISO); grid.appendChild(el);
+  });
+  $('#sumMonth').textContent = sum.toFixed(2); $('#avgDay').textContent = cnt? (sum/cnt).toFixed(2):'0';
+}
+function editDay(iso){
+  const db = storage(); const data = db.load(); const existing = data[iso]||[];
+  const txt = prompt(`Wpisz godziny (separowane przecinkami) i opcjonalnie notatkę po dwukropku
+np.: 8, 1.5: Projekt X`, existing.length? existing.map(e=>`${e.hours}${e.note?': '+e.note:''}`).join(', '):'');
+  if(txt===null) return; const parts = txt.split(',').map(s=>s.trim()).filter(Boolean); const arr = [];
+  for(const p of parts){ const [hrs, note] = p.split(':').map(x=>x.trim()); const val = Number(hrs.replace(',','.')); if(!isNaN(val)) arr.push({hours: val, start:'', end:'', break:0, note: note||''}); }
+  data[iso]=arr; db.save(data); renderCalendar(currentMonth);
+}
+$('#genReport').onclick=()=>{
+  const db = storage().load(); const m = currentMonth; const start = m.startOf('month'); const end = m.endOf('month'); let out = `Raport godzin – ${m.format('MM/YYYY')}
+----------------------------------------
+`; let total=0; let d = start;
+  while(d.isBefore(end) || d.isSame(end)){ const iso = d.format('YYYY-MM-DD'); const arr = db[iso]||[]; const sum = arr.reduce((a,e)=>a+Number(e.hours||0),0);
+    if(sum){ const notes = arr.map(e=>e.note).filter(Boolean).join(' | '); out += `${d.format('DD.MM.YYYY')}  —  ${sum.toFixed(2)} h${notes? '  ('+notes+')':''}
+`; total += sum; } d = d.add(1,'day'); }
+  out += '----------------------------------------
+'; out += `Suma miesiąca: ${total.toFixed(2)} h
+`; $('#reportText').value = out;
+}
+$('#copyReport').onclick=async()=>{ try{ await navigator.clipboard.writeText($('#reportText').value); alert('Skopiowano.'); } catch{ $('#reportText').select(); document.execCommand('copy'); alert('Skopiowano (fallback).'); } }
+$('#exportPDF').onclick=()=>{
+  const { jsPDF } = window.jspdf; const doc = new jsPDF({orientation:'p', unit:'pt', format: $('#pdfSize').value});
+  const title = ($('#pdfTitle').value||'Raport godzin'); const lines = ($('#reportText').value||'').split('\n');
+  let y = 50; doc.setFontSize(16); doc.text(title, 40, y); y+=20; doc.setFontSize(12);
+  lines.forEach(line=>{ if(y>780){ doc.addPage(); y=40;} doc.text(line, 40, y); y+=18; });
+  doc.save((title.replace(/[^a-zA-Z0-9\- _]/g,'')||'raport')+'.pdf');
+}
+if('serviceWorker' in navigator){ window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(console.error); }); }
+renderCalendar(currentMonth);
+</script>
+</body>
+</html>
